@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useData } from '../store'
 import { addDays, addMonths, diffDays, fmtDate, fmtMonth, monthStart, nextMonthStart, today, toDate, weekday, WEEKDAYS, nightsLabel, maxStr, minStr } from '../lib/dates'
-import { isActive, endOf, balance, nightsOf } from '../lib/calc'
+import { isActive, isHourly, endOf, balance, nightsOf, hm, hoursOf, whenLabel } from '../lib/calc'
 import { Dot, Empty, Segmented } from '../components/ui'
 import Icon from '../components/Icon'
 import Reminders from '../components/Reminders'
@@ -162,7 +162,7 @@ function Week({ ws, month, t, sel, onSelect, bookings, payments, propertyById, o
           <button key={b.id} type="button" onClick={() => onOpen(b)} title={`${b.guest_name || 'Гость'} · ${p?.name || ''}`}
             className={`mbar ${b.status}${debt ? ' debt' : ''}${cutL ? ' cut-l' : ''}${cutR ? ' cut-r' : ''}`}
             style={{ left: `calc(${(col / 7) * 100}% + 2px)`, width: `calc(${(span / 7) * 100}% - 4px)`, top: 34 + lane * 24, '--c': p?.color }}>
-            {b.guest_name || 'Гость'}
+            {isHourly(b) ? `${hm(b.start_time)} ` : ''}{b.guest_name || 'Гость'}
           </button>
         )
       })}
@@ -172,10 +172,11 @@ function Week({ ws, month, t, sel, onSelect, bookings, payments, propertyById, o
 
 // ---------- Что происходит в выбранный день ----------
 function DayPanel({ day, t, bookings, propertyById, onNew }) {
-  const checkIns = bookings.filter((b) => b.check_in === day)
-  const checkOuts = bookings.filter((b) => b.check_out === day)
-  const staying = bookings.filter((b) => b.check_in < day && endOf(b) > day)
-  const empty = !checkIns.length && !checkOuts.length && !staying.length
+  const hourly = bookings.filter((b) => isHourly(b) && b.check_in === day).sort((a, b) => (a.start_time < b.start_time ? -1 : 1))
+  const checkIns = bookings.filter((b) => !isHourly(b) && b.check_in === day)
+  const checkOuts = bookings.filter((b) => !isHourly(b) && b.check_out === day)
+  const staying = bookings.filter((b) => !isHourly(b) && b.check_in < day && endOf(b) > day)
+  const empty = !checkIns.length && !checkOuts.length && !staying.length && !hourly.length
   const wd = WEEKDAYS[weekday(day)]
 
   return (
@@ -187,6 +188,7 @@ function DayPanel({ day, t, bookings, propertyById, onNew }) {
       <EventList title="Заезд" items={checkIns} propertyById={propertyById} />
       <EventList title="Выезд и уборка" items={checkOuts} propertyById={propertyById} />
       <EventList title="Проживают" items={staying} propertyById={propertyById} />
+      <EventList title="Почасово" items={hourly} propertyById={propertyById} />
       {empty && <p className="muted">Свободно — ни заездов, ни гостей.</p>}
     </section>
   )
@@ -205,7 +207,7 @@ function EventList({ title, items, propertyById }) {
             <Dot color={p?.color} />
             <span className="grow">
               <b>{b.guest_name || 'Гость'}</b> · {p?.name}
-              <small>{fmtDate(b.check_in)} — {b.check_out ? fmtDate(b.check_out) : 'бессрочно'}{n ? `, ${nightsLabel(n)}` : ''}</small>
+              <small>{whenLabel(b)}{n ? `, ${nightsLabel(n)}` : ''}</small>
             </span>
             <span className="chev"><Icon name="right" size={18} /></span>
           </Link>
@@ -281,9 +283,20 @@ function BoardRow({ property, days, from, to, t, W, scrollX, bookings, payments,
           style={{ width: W }} onClick={() => onEmpty(d)} aria-label={`Создать бронь ${fmtDate(d)}`} />
       ))}
       {items.map((b) => {
-        // заезд и выезд — в середине дня, чтобы было видно «стык» гостей
-        const start = b.check_in < from ? 0 : diffDays(from, b.check_in) * W + W / 2
-        const end = endOf(b) >= to ? days.length * W : diffDays(from, b.check_out) * W + W / 2
+        // полоса идёт по времени: посуточно заезд в 14:00, выезд в 12:00 — виден «стык» гостей
+        const at = (d, time) => diffDays(from, d) * W + (W * (+time.slice(0, 2) + +time.slice(3, 5) / 60)) / 24
+        const start = b.check_in < from ? 0 : at(b.check_in, hm(b.start_time) || '14:00')
+        const end = endOf(b) >= to ? days.length * W : at(b.check_out, hm(b.end_time) || '12:00')
+        if (isHourly(b)) {
+          // почасовая — плашка внизу своего дня: несколько часов в узкой клетке иначе не видно
+          const x = diffDays(from, b.check_in) * W
+          return (
+            <button key={b.id} className={`bar hourly ${b.status}`} style={{ left: x + 3, width: W - 6, '--c': property.color }}
+              onClick={() => onOpen(b)} title={`${b.guest_name || 'Гость'}, ${hm(b.start_time)}–${hm(b.end_time)}`}>
+              {W >= 48 ? `${hm(b.start_time)}–${hm(b.end_time)}` : `${hoursOf(b)}ч`}
+            </button>
+          )
+        }
         const debt = balance(b, payments, t).left > 0 && b.check_in <= t
         const n = nightsOf(b)
         const width = Math.max(end - start - 2, 10)

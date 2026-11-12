@@ -13,7 +13,7 @@ export default function PropertiesPage() {
 
   const blank = () => ({
     name: '', address: '', color: PROPERTY_COLORS[data.properties.length % PROPERTY_COLORS.length],
-    rate_daily: '', rate_monthly: '', notes: '', archived: false,
+    rate_daily: '', rate_hourly: '', rate_monthly: '', notes: '', archived: false,
   })
 
   return (
@@ -30,9 +30,8 @@ export default function PropertiesPage() {
             <div className="bc-top"><Dot color={p.color} /><b>{p.name}</b>{p.archived && <span className="badge">в архиве</span>}</div>
             {p.address && <div className="muted">{p.address}</div>}
             <div>
-              {p.rate_daily ? `${money(p.rate_daily)} / сутки` : ''}
-              {p.rate_daily && p.rate_monthly ? ' · ' : ''}
-              {p.rate_monthly ? `${money(p.rate_monthly)} / месяц` : ''}
+              {[p.rate_daily && `${money(p.rate_daily)} / сутки`, p.rate_hourly && `${money(p.rate_hourly)} / час`, p.rate_monthly && `${money(p.rate_monthly)} / месяц`]
+                .filter(Boolean).join(' · ')}
             </div>
           </button>
         ))}
@@ -58,6 +57,8 @@ function PropertyForm({ value, onClose }) {
         id: f.id, name: f.name.trim(), address: f.address || null, color: f.color,
         rate_daily: f.rate_daily === '' ? null : +f.rate_daily,
         rate_monthly: f.rate_monthly === '' ? null : +f.rate_monthly,
+        // поле появляется после миграции 005 — без неё не отправляем
+        ...(f.rate_hourly != null && f.rate_hourly !== '' ? { rate_hourly: +f.rate_hourly } : 'rate_hourly' in value && value.rate_hourly != null ? { rate_hourly: null } : {}),
         notes: f.notes || null, welcome_message: f.welcome_message || null, paid_message: f.paid_message || null, archived: !!f.archived,
       })
       notify('Сохранено')
@@ -84,8 +85,9 @@ function PropertyForm({ value, onClose }) {
         <Field label="Адрес"><input value={f.address || ''} onChange={(e) => set({ address: e.target.value })} /></Field>
         <div className="grid2">
           <Field label="Цена за сутки"><MoneyInput value={f.rate_daily ?? ''} onChange={(v) => set({ rate_daily: v })} /></Field>
-          <Field label="Цена за месяц"><MoneyInput value={f.rate_monthly ?? ''} onChange={(v) => set({ rate_monthly: v })} /></Field>
+          <Field label="Цена за час"><MoneyInput value={f.rate_hourly ?? ''} onChange={(v) => set({ rate_hourly: v })} /></Field>
         </div>
+        <Field label="Цена за месяц"><MoneyInput value={f.rate_monthly ?? ''} onChange={(v) => set({ rate_monthly: v })} /></Field>
         <Field label="Цвет в календаре">
           <div className="colors">
             {PROPERTY_COLORS.map((c) => (

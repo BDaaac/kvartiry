@@ -1,6 +1,6 @@
 // Напоминания: что важно сегодня и в ближайшие дни.
 import { addDays, addMonths, diffDays, fmtDate } from './dates'
-import { isActive, endOf, balance, depositInfo, paidAmount } from './calc'
+import { isActive, isHourly, endOf, balance, depositInfo, paidAmount, hm } from './calc'
 import { money } from './format'
 
 const when = (d, t) => {
@@ -28,7 +28,7 @@ export function getReminders({ bookings, payments }, propertyById, t) {
       const left = balance(b, payments, t).left
       out.push({
         id: b.id + '-in', booking: b, date: b.check_in, level: toIn === 0 ? 'urgent' : 'soon', icon: 'key',
-        title: `${when(b.check_in, t)} заезд`,
+        title: isHourly(b) ? `${when(b.check_in, t)} почасово ${hm(b.start_time)}–${hm(b.end_time)}` : `${when(b.check_in, t)} заезд`,
         text: name(b) + (left > 0 ? ` · доплата ${money(left)}` : ''),
       })
       if (b.status === 'pending') {
@@ -36,8 +36,8 @@ export function getReminders({ bookings, payments }, propertyById, t) {
       }
     }
 
-    // выезд и уборка сегодня / завтра
-    if (b.check_out) {
+    // выезд и уборка сегодня / завтра (у почасовой хватает одного напоминания)
+    if (b.check_out && !isHourly(b)) {
       const toOut = diffDays(t, b.check_out)
       if (toOut >= 0 && toOut <= 1) {
         out.push({ id: b.id + '-out', booking: b, date: b.check_out, level: toOut === 0 ? 'urgent' : 'soon', icon: 'home', title: `${when(b.check_out, t)} выезд и уборка`, text: name(b) })

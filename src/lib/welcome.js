@@ -1,6 +1,6 @@
 // Приветственное сообщение гостю: шаблон квартиры + данные брони.
 import { fmtDate, nightsLabel } from './dates'
-import { nightsOf } from './calc'
+import { nightsOf, hm, hoursOf } from './calc'
 import { money } from './format'
 
 /** Метки, которые можно писать в шаблоне — подставятся из брони */
@@ -53,12 +53,13 @@ Wi-Fi - DTC Sklad
 export function fillMessage(template, booking, left = 0) {
   if (!template) return ''
   const n = nightsOf(booking)
+  const hourly = booking.mode === 'hourly'
   const values = {
     '{имя}': booking.guest_name || '',
-    '{заезд}': fmtDate(booking.check_in),
-    '{выезд}': booking.check_out ? fmtDate(booking.check_out) : 'по договорённости',
-    '{ночей}': n ? nightsLabel(n) : 'помесячно',
-    '{сумма}': money(booking.mode === 'daily' ? booking.price_total : booking.monthly_rate),
+    '{заезд}': fmtDate(booking.check_in) + (hourly ? ` в ${hm(booking.start_time)}` : ''),
+    '{выезд}': hourly ? `${fmtDate(booking.check_out)} в ${hm(booking.end_time)}` : booking.check_out ? fmtDate(booking.check_out) : 'по договорённости',
+    '{ночей}': n ? nightsLabel(n) : hourly ? `${hoursOf(booking)} ч` : 'помесячно',
+    '{сумма}': money(booking.mode !== 'monthly' ? booking.price_total : booking.monthly_rate),
     '{осталось}': money(left),
     '{код}': booking.access_code || '',
   }

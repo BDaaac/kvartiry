@@ -61,6 +61,25 @@ function allDay(uid: string, start: string, end: string, title: string, desc: st
   ]
 }
 
+// Почасовые брони — событие со временем. Казахстан круглый год живёт по UTC+5.
+function utc(date: string, time: string) {
+  return new Date(`${date}T${time.slice(0, 5)}:00+05:00`).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
+}
+
+function timed(uid: string, date: string, start: string, endDate: string, end: string, title: string, desc: string, remind: Alarm[] = []) {
+  return [
+    'BEGIN:VEVENT',
+    `UID:${uid}@kvartiry`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART:${utc(date, start)}`,
+    `DTEND:${utc(endDate, end)}`,
+    `SUMMARY:${esc(title)}`,
+    `DESCRIPTION:${esc(desc)}`,
+    ...alarms(remind),
+    'END:VEVENT',
+  ]
+}
+
 Deno.serve(async (req) => {
   const token = new URL(req.url).searchParams.get('token')
   if (!token) return new Response('no token', { status: 400 })
@@ -88,7 +107,12 @@ Deno.serve(async (req) => {
     const guest = b.guest_name || 'Гость'
     const phone = b.guest_phone ? `\nТел: ${b.guest_phone}` : ''
     const pending = b.status === 'pending' ? ' (ждём предоплату)' : ''
-    if (b.mode === 'daily') {
+    if (b.mode === 'hourly') {
+      const st = String(b.start_time).slice(0, 5), en = String(b.end_time).slice(0, 5)
+      lines.push(...timed(`${b.id}-hour`, b.check_in, st, b.check_out, en,
+        `⏱ ${p}: ${guest}, ${st}–${en}${pending}`, `Сумма: ${money(b.price_total)}${phone}${b.notes ? '\n' + b.notes : ''}`,
+        [['-PT2H', `Через 2 часа почасовая бронь: ${guest}, ${p}`]]))
+    } else if (b.mode === 'daily') {
       const n = nights(b.check_in, b.check_out)
       lines.push(...allDay(`${b.id}-stay`, b.check_in, b.check_out,
         `🏠 ${p}: ${guest}, ${n} н.${pending}`, `Сумма: ${money(b.price_total)}${phone}${b.notes ? '\n' + b.notes : ''}`,

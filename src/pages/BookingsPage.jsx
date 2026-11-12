@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useData } from '../store'
 import { fmtDate, today, nightsLabel } from '../lib/dates'
-import { balance, endOf, nightsOf } from '../lib/calc'
+import { balance, endOf, nightsOf, whenLabel } from '../lib/calc'
 import { money, sourceLabel } from '../lib/format'
 import { Chips, Dot, Empty, PropertySelect } from '../components/ui'
 import Icon from '../components/Icon'
@@ -63,11 +63,12 @@ export default function BookingsPage() {
                 {b.status === 'pending' && <span className="badge warn">ждём предоплату</span>}
                 {b.status === 'cancelled' && <span className="badge">отменена</span>}
                 {b.mode === 'monthly' && <span className="badge">помесячно</span>}
+                {b.mode === 'hourly' && <span className="badge">почасово</span>}
               </div>
               <div className="muted"><Dot color={p?.color} />{p?.name}</div>
-              <div>{fmtDate(b.check_in)} — {b.check_out ? fmtDate(b.check_out) : 'бессрочно'}{n ? ` · ${nightsLabel(n)}` : ''}</div>
+              <div>{whenLabel(b)}{n ? ` · ${nightsLabel(n)}` : ''}</div>
               <div className="bc-bottom">
-                <span>{b.mode === 'daily' ? money(b.price_total) : `${money(b.monthly_rate)}/мес`}</span>
+                <span>{b.mode !== 'monthly' ? money(b.price_total) : `${money(b.monthly_rate)}/мес`}</span>
                 <span className="muted">{sourceLabel(b.source)}</span>
                 {bal.left > 0 && b.status !== 'cancelled' && <span className="badge danger">долг {money(bal.left)}</span>}
               </div>

@@ -1,12 +1,40 @@
 // Расчёты по броням и аналитика.
-import { addDays, addMonths, diffDays, overlapDays, today, monthStart, nextMonthStart } from './dates'
+import { addDays, addMonths, diffDays, overlapDays, today, monthStart, nextMonthStart, fmtDate } from './dates'
 
 export const isActive = (b) => b.status !== 'cancelled'
 
-/** Конец проживания; у бессрочной помесячной — «бесконечность» */
-export const endOf = (b) => b.check_out || '9999-12-31'
+export const isHourly = (b) => b.mode === 'hourly'
 
-export const nightsOf = (b) => (b.check_out ? diffDays(b.check_in, b.check_out) : null)
+/** Время из базы ('14:00:00') → '14:00' */
+export const hm = (t) => (t || '').slice(0, 5)
+
+/** Конец проживания (дата); у бессрочной помесячной — «бесконечность», почасовая занимает свой день */
+export const endOf = (b) => {
+  if (isHourly(b)) return b.check_out > b.check_in ? b.check_out : addDays(b.check_in, 1)
+  return b.check_out || '9999-12-31'
+}
+
+export const nightsOf = (b) => (b.check_out && !isHourly(b) ? diffDays(b.check_in, b.check_out) : null)
+
+/** Начало и конец брони с точностью до минуты: посуточно — заезд 14:00, выезд 12:00 */
+export function spanOf(b) {
+  return [
+    `${b.check_in}T${hm(b.start_time) || '14:00'}`,
+    b.check_out ? `${b.check_out}T${hm(b.end_time) || '12:00'}` : '9999-12-31T00:00',
+  ]
+}
+
+/** Когда: «10 нояб., 14:00–17:00» для почасовой или «10 нояб. — 12 нояб.» */
+export function whenLabel(b) {
+  if (isHourly(b)) return `${fmtDate(b.check_in)}, ${hm(b.start_time)}–${hm(b.end_time)}`
+  return `${fmtDate(b.check_in)} — ${b.check_out ? fmtDate(b.check_out) : 'бессрочно'}`
+}
+
+/** Сколько часов в почасовой брони */
+export function hoursOf(b) {
+  const [s, e] = spanOf(b)
+  return Math.round((Date.parse(e + 'Z') - Date.parse(s + 'Z')) / 360000) / 10
+}
 
 /** Даты начала оплачиваемых месяцев помесячной аренды, начавшиеся до `upTo` включительно */
 export function monthlyPeriods(b, upTo) {
@@ -25,13 +53,13 @@ export function monthlyPeriods(b, upTo) {
  */
 export function dueAmount(b, asOf = today()) {
   if (!isActive(b)) return 0
-  if (b.mode === 'daily') return +b.price_total || 0
+  if (b.mode !== 'monthly') return +b.price_total || 0
   return monthlyPeriods(b, asOf).length * (+b.monthly_rate || 0)
 }
 
 /** Полная сумма договора (для помесячной с датой выезда) */
 export function contractTotal(b) {
-  if (b.mode === 'daily') return +b.price_total || 0
+  if (b.mode !== 'monthly') return +b.price_total || 0
   if (!b.check_out) return null
   return monthlyPeriods(b, addDays(b.check_out, -1)).length * (+b.monthly_rate || 0)
 }
@@ -91,10 +119,11 @@ export function analyze({ properties, bookings, payments, expenses }, from, to, 
 
   for (const b of bookings) {
     if (!isActive(b) || !propSet.has(b.property_id)) continue
-    const n = overlapDays(b.check_in, endOf(b), from, to)
-    if (!n) continue
     const row = byProp.get(b.property_id)
-    const acc = n * dailyValue(b)
+    // почасовая: вся сумма — в день брони, ночи не считаем
+    const n = isHourly(b) ? 0 : overlapDays(b.check_in, endOf(b), from, to)
+    if (isHourly(b) ? b.check_in < from || b.check_in >= to : !n) continue
+    const acc = isHourly(b) ? +b.price_total || 0 : n * dailyValue(b)
     row.nights += n
     row.accrued += acc
     row.bookings += 1
@@ -174,12 +203,14 @@ export function debts(bookings, payments, propertyIds, asOf = today()) {
     .sort((a, b) => (a.booking.check_in < b.booking.check_in ? -1 : 1))
 }
 
-/** Пересекается ли бронь с другими в той же квартире */
+/** Пересекается ли бронь с другими в той же квартире (по времени, как в базе) */
 export function findOverlap(bookings, draft) {
-  return bookings.find((b) =>
-    b.id !== draft.id && isActive(b) && b.property_id === draft.property_id &&
-    b.check_in < endOf(draft) && draft.check_in < endOf(b),
-  )
+  const [ds, de] = spanOf(draft)
+  return bookings.find((b) => {
+    if (b.id === draft.id || !isActive(b) || b.property_id !== draft.property_id) return false
+    const [bs, be] = spanOf(b)
+    return bs < de && ds < be
+  })
 }
 
 /** Брони, которые сейчас идут / начинаются / заканчиваются сегодня */

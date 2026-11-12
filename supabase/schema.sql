@@ -12,6 +12,7 @@ create table if not exists properties (
   color         text not null default '#a8662e',
   rate_daily    numeric(12,0),          -- базовая цена за сутки, ₸
   rate_monthly  numeric(12,0),          -- базовая цена за месяц, ₸
+  rate_hourly   numeric(12,0),          -- базовая цена за час, ₸
   notes         text,                   -- код домофона, wifi и т.п.
   welcome_message text,                 -- сообщение гостю после бронирования (WhatsApp)
   paid_message  text,                   -- сообщение после оплаты, с кодом доступа
@@ -19,14 +20,16 @@ create table if not exists properties (
   created_at    timestamptz not null default now()
 );
 
--- Брони (посуточно и помесячно)
+-- Брони (посуточно, помесячно и почасово)
 create table if not exists bookings (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null default auth.uid() references auth.users on delete cascade,
   property_id   uuid not null references properties on delete cascade,
-  mode          text not null default 'daily' check (mode in ('daily','monthly')),
+  mode          text not null default 'daily' check (mode in ('daily','monthly','hourly')),
   check_in      date not null,
   check_out     date,                   -- для помесячной может быть пусто = бессрочно
+  start_time    time,                   -- почасово: время начала
+  end_time      time,                   -- почасово: время конца
   guest_name    text,
   guest_phone   text,
   guests_count  int,
@@ -38,12 +41,18 @@ create table if not exists bookings (
   access_code   text,                   -- код доступа в квартиру для этого гостя
   notes         text,
   created_at    timestamptz not null default now(),
-  constraint dates_ok check (check_out is null or check_out > check_in),
+  constraint dates_ok check (
+    check_out is null or
+    (mode = 'hourly' and check_out + end_time > check_in + start_time) or
+    (mode <> 'hourly' and check_out > check_in)
+  ),
   constraint daily_has_checkout check (mode = 'monthly' or check_out is not null),
-  -- нельзя забронировать одну квартиру дважды на одни даты
+  constraint hourly_has_times check (mode <> 'hourly' or (start_time is not null and end_time is not null)),
+  -- нельзя забронировать одну квартиру дважды на одно время
+  -- (посуточно: заезд в 14:00, выезд в 12:00; почасово — по указанным часам)
   constraint no_overlap exclude using gist (
     property_id with =,
-    daterange(check_in, check_out, '[)') with &&
+    tsrange(check_in + coalesce(start_time, time '14:00'), check_out + coalesce(end_time, time '12:00'), '[)') with &&
   ) where (status <> 'cancelled')
 );
 

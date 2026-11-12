@@ -1,7 +1,7 @@
 // Выгрузка в Excel (.xlsx)
 // xlsx грузится только при нажатии «Excel», чтобы приложение открывалось быстрее
 let XLSX
-import { analyze, monthlySeries, balance, nightsOf, endOf } from './calc'
+import { analyze, monthlySeries, balance, nightsOf, endOf, hm } from './calc'
 import { addDays, fmtMonth, monthStart } from './dates'
 import { sourceLabel, statusLabel, methodLabel, kindLabel } from './format'
 
@@ -57,15 +57,15 @@ export async function exportExcel(data, from, to, propertyIds, title) {
       const bal = balance(b, data.payments)
       return {
         Квартира: pname(b.property_id),
-        Тип: b.mode === 'daily' ? 'Посуточно' : 'Помесячно',
-        Заезд: b.check_in,
-        Выезд: b.check_out || 'бессрочно',
+        Тип: b.mode === 'daily' ? 'Посуточно' : b.mode === 'hourly' ? 'Почасово' : 'Помесячно',
+        Заезд: b.mode === 'hourly' ? `${b.check_in} ${hm(b.start_time)}` : b.check_in,
+        Выезд: b.mode === 'hourly' ? `${b.check_out} ${hm(b.end_time)}` : b.check_out || 'бессрочно',
         Ночей: nightsOf(b) ?? '',
         Гость: b.guest_name || '',
         Телефон: b.guest_phone || '',
         Источник: sourceLabel(b.source),
         Статус: statusLabel(b.status),
-        'Сумма / ставка, ₸': b.mode === 'daily' ? +b.price_total || 0 : +b.monthly_rate || 0,
+        'Сумма / ставка, ₸': b.mode !== 'monthly' ? +b.price_total || 0 : +b.monthly_rate || 0,
         'Оплачено, ₸': bal.paid,
         'Долг, ₸': bal.left,
         Заметки: b.notes || '',

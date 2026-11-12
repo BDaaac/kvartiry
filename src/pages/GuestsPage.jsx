@@ -79,7 +79,7 @@ function GuestSheet({ guest, onClose }) {
                 <b><Dot color={p?.color} />{p?.name}</b>
                 <small>
                   {fmtDate(b.check_in, true)} — {b.check_out ? fmtDate(b.check_out, true) : 'бессрочно'}
-                  {n ? ` · ${nightsLabel(n)}` : ''} · {b.mode === 'daily' ? money(b.price_total) : `${money(b.monthly_rate)}/мес`}
+                  {n ? ` · ${nightsLabel(n)}` : ''} · {b.mode !== 'monthly' ? money(b.price_total) : `${money(b.monthly_rate)}/мес`}
                   {b.status === 'cancelled' ? ` · ${statusLabel(b.status)}` : ''}
                 </small>
               </Link>
