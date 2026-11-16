@@ -94,9 +94,11 @@ export function demoReset() {
 const ORDER = { properties: 'created_at', bookings: 'check_in', payments: 'paid_at', expenses: 'spent_at' }
 
 export async function loadAll() {
-  if (isDemo) return demoLoad()
+  if (isDemo) return { ical_feeds: [], ...demoLoad() }
   const entries = await Promise.all(TABLES.map(async (t) => [t, await sb(supabase.from(t).select('*').order(ORDER[t]))]))
-  return Object.fromEntries(entries)
+  // ссылки на Airbnb / Booking — таблица из миграции 006; без неё просто пусто
+  const { data: feeds } = await supabase.from('ical_feeds').select('*').order('created_at')
+  return { ...Object.fromEntries(entries), ical_feeds: feeds || [] }
 }
 
 export async function insertRow(table, row) {
@@ -135,10 +137,28 @@ export async function deleteRow(table, id) {
   await sb(supabase.from(table).delete().eq('id', id))
 }
 
+async function calendarToken() {
+  let rows = await sb(supabase.from('calendar_tokens').select('token'))
+  if (!rows.length) rows = [await sb(supabase.from('calendar_tokens').insert({}).select('token').single())]
+  return rows[0].token
+}
+
 /** Ссылка-подписка на календарь для iPhone */
 export async function calendarFeedUrl() {
   if (isDemo) return null
-  let rows = await sb(supabase.from('calendar_tokens').select('token'))
-  if (!rows.length) rows = [await sb(supabase.from('calendar_tokens').insert({}).select('token').single())]
-  return `${url.replace(/^https:/, 'webcal:')}/functions/v1/${CALENDAR_FUNCTION}?token=${rows[0].token}`
+  return `${url.replace(/^https:/, 'webcal:')}/functions/v1/${CALENDAR_FUNCTION}?token=${await calendarToken()}`
+}
+
+/** Ссылка для Airbnb / Booking.com: занятые даты одной квартиры (без имён гостей) */
+export async function exportFeedUrl(propertyId, forSource) {
+  if (isDemo) return null
+  return `${url}/functions/v1/${CALENDAR_FUNCTION}?token=${await calendarToken()}&property=${propertyId}&for=${forSource}`
+}
+
+/** Забрать новые брони с Airbnb / Booking.com (делает Edge Function) */
+export async function syncCalendars() {
+  if (isDemo) return null
+  const { data, error } = await supabase.functions.invoke(CALENDAR_FUNCTION, { body: { action: 'sync' } })
+  if (error) throw new Error('Не удалось обновить календари площадок')
+  return data
 }

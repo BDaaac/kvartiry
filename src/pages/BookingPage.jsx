@@ -220,6 +220,10 @@ function BookingPage() {
 
       {existing && <Messages booking={existing} property={property} focus={focus} code={f.access_code} onCode={saveCode} />}
 
+      {existing?.feed_id && (
+        <p className="sync-note"><Icon name="repeat" size={16} /> Бронь пришла с {existing.source === 'booking' ? 'Booking.com' : existing.source === 'airbnb' ? 'Airbnb' : 'площадки'}: даты и отмена обновляются сами. Имя, телефон и сумму впишите здесь.</p>
+      )}
+
       <form className="card form" onSubmit={submit}>
         <Segmented value={f.mode} onChange={setMode} options={MODES} />
 

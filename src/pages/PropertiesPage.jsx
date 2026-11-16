@@ -4,6 +4,8 @@ import { useData } from '../store'
 import { money, PROPERTY_COLORS } from '../lib/format'
 import { Field, MoneyInput, Sheet, Dot, Empty } from '../components/ui'
 import { EXAMPLE_WELCOME, EXAMPLE_PAID, PLACEHOLDERS } from '../lib/welcome'
+import { isDemo } from '../lib/db'
+import ChannelSync from '../components/ChannelSync'
 
 export default function PropertiesPage() {
   const { data } = useData()
@@ -113,6 +115,7 @@ function PropertyForm({ value, onClose }) {
           <button type="button" className="btn small" onClick={() => set({ paid_message: EXAMPLE_PAID })}>Вставить пример</button>
         )}
         <p className="muted small-note">В тексте можно писать: {PLACEHOLDERS.map((p) => `${p.key} — ${p.hint}`).join(', ')}</p>
+        {f.id && !isDemo && <ChannelSync property={f} />}
         {f.id && (
           <label className="check">
             <input type="checkbox" checked={!!f.archived} onChange={(e) => set({ archived: e.target.checked })} /> В архиве (не показывать в календаре)

@@ -375,6 +375,18 @@ input[type='search'] { background: var(--card); box-shadow: var(--shadow); borde
 }
 
 /* ---------- Напоминания ---------- */
+.sync-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--brand-soft); color: var(--ink-2); font-size: 13px; }
+.sync-note .icon { flex: none; margin-top: 1px; color: var(--brand); }
+.channels { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.channels h3 { margin: 6px 0 0; font-size: 16px; }
+.channel { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg); }
+.channel-head { display: flex; align-items: center; gap: 8px; }
+.channel-head b { flex: 1; }
+.channel small { color: var(--muted); word-break: break-all; }
+.channel .error-text { margin: 0; font-size: 13px; }
+.sync-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.sync-bar .grow { flex: 1; }
+.sync-bar.err { color: var(--neg); font-weight: 600; }
 .reminders { display: flex; flex-direction: column; gap: 6px; }
 .reminders .group-head { margin-bottom: 4px; }
 .reminders .group-head h2 { margin: 0; }

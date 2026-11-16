@@ -6,6 +6,7 @@ import { isActive, isHourly, endOf, balance, nightsOf, hm, hoursOf, whenLabel } 
 import { Dot, Empty, Segmented } from '../components/ui'
 import Icon from '../components/Icon'
 import Reminders from '../components/Reminders'
+import { SyncStatus } from '../components/ChannelSync'
 
 const W_DESKTOP = 52 // ширина дня в шахматке на компьютере, px
 const WEEK_HEAD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
@@ -58,6 +59,7 @@ export default function CalendarPage() {
         <Link className="btn primary" to="/booking/new"><Icon name="plus" size={18} /> Бронь</Link>
       </div>
 
+      <SyncStatus />
       <Reminders />
 
       <Segmented value={view} onChange={setView} options={VIEWS} />

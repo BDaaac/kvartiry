@@ -22,6 +22,15 @@ export function getReminders({ bookings, payments }, propertyById, t) {
   for (const b of bookings) {
     if (!isActive(b)) continue
 
+    // бронь пришла с Airbnb / Booking.com — у неё нет имени и суммы
+    if (b.feed_id && !(+b.price_total > 0) && endOf(b) >= t) {
+      out.push({
+        id: b.id + '-fill', booking: b, date: b.check_in, level: 'soon', icon: 'plus',
+        title: `Новая бронь с ${b.source === 'booking' ? 'Booking.com' : b.source === 'airbnb' ? 'Airbnb' : 'площадки'}`,
+        text: `${propertyById.get(b.property_id)?.name || ''} · ${fmtDate(b.check_in)} — ${fmtDate(b.check_out)} · впишите имя и сумму`,
+      })
+    }
+
     // заезд сегодня / завтра / послезавтра
     const toIn = diffDays(t, b.check_in)
     if (toIn >= 0 && toIn <= 2) {
