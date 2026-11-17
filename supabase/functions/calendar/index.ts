@@ -236,10 +236,9 @@ async function syncFeed(feed: Record<string, string>) {
   const text = await res.text()
   if (!text.includes('BEGIN:VCALENDAR')) throw new Error('по ссылке не календарь — проверьте, что скопирована вся ссылка')
 
-  const events = parseIcs(text).filter((e) =>
-    e.end >= addDays(today, -30) &&
-    // «Not available» в Airbnb — даты, закрытые вручную или пришедшие из нашего же календаря
-    !(feed.source === 'airbnb' && /not available/i.test(e.summary)))
+  // «Not available» в Airbnb — даты, закрытые вручную или из другого календаря (например, Booking).
+  // Наши же брони, вернувшиеся оттуда, отсекает проверка covered() ниже.
+  const events = parseIcs(text).filter((e) => e.end >= addDays(today, -30))
 
   const { data: rows } = await db.from('bookings').select('*').eq('property_id', feed.property_id)
     .neq('status', 'cancelled').or(`check_out.gte.${addDays(today, -60)},check_out.is.null`)
@@ -278,13 +277,14 @@ async function syncFeed(feed: Record<string, string>) {
     }
     if (covered(e.start, e.end)) continue
 
+    const closed = feed.source === 'airbnb' && /not available/i.test(e.summary)
     const phone = e.description.match(/Last 4 Digits\)?:\s*(\d{4})/i)?.[1]
     const link = e.description.match(/https?:\/\/\S+/)?.[0]
-    const notes = [`Пришла с ${feed.source === 'airbnb' ? 'Airbnb' : feed.source === 'booking' ? 'Booking.com' : 'площадки'} — впишите имя и сумму`,
+    const notes = closed ? 'Даты закрыты на Airbnb (вручную или из другого календаря)' : [`Пришла с ${feed.source === 'airbnb' ? 'Airbnb' : feed.source === 'booking' ? 'Booking.com' : 'площадки'} — впишите имя и сумму`,
       phone && `Телефон заканчивается на ${phone}`, link].filter(Boolean).join('\n')
     const { error } = await db.from('bookings').insert({
       user_id: feed.user_id, property_id: feed.property_id, mode: 'daily', check_in: e.start, check_out: e.end,
-      guest_name: LABEL[feed.source] ?? LABEL.other, source: feed.source, status: 'confirmed', price_total: 0,
+      guest_name: closed ? 'Закрыто на Airbnb' : LABEL[feed.source] ?? LABEL.other, source: feed.source, status: 'confirmed', price_total: 0,
       notes, feed_id: feed.id, external_uid: e.uid,
     })
     if (error) r.conflicts.push(`${shortDate(e.start)} — ${shortDate(e.end)}`)
