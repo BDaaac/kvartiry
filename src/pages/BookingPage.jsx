@@ -350,11 +350,8 @@ function BookingPage() {
           <div className="autopay-note">
             <span className="grow">
               <b>Оплата засчитается сама</b>
-              <small>{f.status === 'pending' ? 'Засчитается, когда поставите «Подтверждена»' : f.mode === 'monthly' ? 'Ставка — в день начала каждого месяца' : `${money(+f.price_total || 0)} — в доход в день заезда`}</small>
+              <small>{f.status === 'pending' ? 'Засчитается, когда поставите «Подтверждена»' : f.mode === 'monthly' ? 'Ставка — в день начала каждого месяца' : `${money(+f.price_total || 0)} — сразу в доход, ничего нажимать не нужно`}</small>
             </span>
-            <select value={prepay.method} onChange={(e) => setPrepay({ ...prepay, method: e.target.value })} aria-label="Способ оплаты">
-              {METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
           </div>
         )}
 
@@ -492,7 +489,7 @@ function Payments({ booking, property, onPaid }) {
       <DepositBox booking={booking} />
 
       <div className="btn-row">
-        {!open && (
+        {!open && bal.left > 0 && (
           <button className="btn primary" onClick={() => { setP({ ...p, amount: bal.left || '' }); setOpen(true) }}>+ Платёж</button>
         )}
         {wa && <a className="btn whatsapp" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}
@@ -512,6 +509,10 @@ function Payments({ booking, property, onPaid }) {
             <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Отмена</button>
           </div>
         </form>
+      )}
+
+      {!open && bal.left <= 0 && (
+        <button type="button" className="btn ghost small-link" onClick={() => { setP({ ...p, amount: '', kind: 'refund' }); setOpen(true) }}>Возврат гостю или другой платёж</button>
       )}
 
       {list.length > 0 && (
