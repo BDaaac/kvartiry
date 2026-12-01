@@ -66,13 +66,22 @@ export default function ChannelSync({ property }) {
       </p>
 
       {feeds.map((feed) => (
-        <div key={feed.id} className="channel">
+        <div key={feed.id} className={`channel ${feed.last_error ? 'channel-err' : 'channel-ok'}`}>
           <div className="channel-head">
             <b>{channelName(feed.source)}</b>
-            <button type="button" className="btn small ghost" onClick={() => del(feed)}>Отключить</button>
+            {feed.last_error
+              ? <span className="badge danger">⚠ Пересечение</span>
+              : <span className="badge ok">✓ Работает</span>}
           </div>
-          <small>{ago(feed.last_sync)}</small>
-          {feed.last_error && <p className="error-text">{feed.last_error}</p>}
+          <small>{ago(feed.last_sync)}{feed.last_error ? '' : ' · двойных броней нет'}</small>
+          {feed.last_error && <ConflictText error={feed.last_error} />}
+          <button type="button" className="btn ghost small-link channel-off" onClick={() => del(feed)}>Отключить</button>
+        </div>
+      ))}
+      {['airbnb', 'booking'].filter((s) => !feeds.some((f) => f.source === s)).map((s) => (
+        <div key={s} className="channel">
+          <div className="channel-head"><b>{channelName(s)}</b><span className="badge">Не подключено</span></div>
+          <small>Брони с {channelName(s)} сюда не приходят — возможны двойные брони</small>
         </div>
       ))}
 
@@ -103,30 +112,61 @@ export default function ChannelSync({ property }) {
   )
 }
 
-/** Строка над напоминаниями: когда обновлялись площадки, ошибки, кнопка «Обновить» */
+/** Пересечение понятными словами + что делать */
+function ConflictText({ error }) {
+  const m = error.match(/^Даты заняты и в rent\.kz, и на площадке:\s*(.+)$/i)
+  if (!m) return <p className="error-text">{error}</p>
+  return (
+    <p className="error-text">
+      Двойная бронь на <b>{m[1].replace(/\.$/, '')}</b>: бронь с площадки не добавлена, потому что в rent.kz на эти даты уже кто-то стоит.
+      <br />Откройте календарь на эти даты. Если это тот же гость, внесённый вручную, — удалите ручную бронь и нажмите «Обновить».
+    </p>
+  )
+}
+
+/** Над напоминаниями: есть ли двойные брони, когда обновлялись площадки, кнопка «Обновить» */
 export function SyncStatus() {
   const { data, propertyById, syncNow, syncing, notify } = useData()
   const feeds = data.ical_feeds
   if (!feeds.length) return null
   const bad = feeds.filter((x) => x.last_error)
   const last = feeds.map((x) => x.last_sync).filter(Boolean).sort().pop()
+  const props = data.properties.filter((p) => !p.archived)
 
   async function run() {
     try { await syncNow(); notify('Календари площадок обновлены') } catch (e) { notify(e.message, 'err') }
   }
 
   return (
-    <>
+    <section className={`card sync-status ${bad.length ? 'bad' : 'good'}`}>
+      <div className="sync-status-head">
+        <span className="sync-icon">{bad.length ? '⚠' : '✓'}</span>
+        <span className="grow">
+          <b>{bad.length ? 'Есть двойная бронь — проверьте' : 'Двойных броней нет'}</b>
+          <small>Airbnb и Booking {syncing ? 'обновляю…' : ago(last)}</small>
+        </span>
+        <button type="button" className="btn small ghost" onClick={run} disabled={syncing}><Icon name="repeat" size={16} /> Обновить</button>
+      </div>
       {bad.map((x) => (
-        <div key={x.id} className="card card-alert sync-bar err">
-          <span className="grow">⚠️ {channelName(x.source)} · {propertyById.get(x.property_id)?.name}: {x.last_error}</span>
+        <div key={x.id} className="sync-conflict">
+          <b>{propertyById.get(x.property_id)?.name} · {channelName(x.source)}</b>
+          <ConflictText error={x.last_error} />
         </div>
       ))}
-      <div className="sync-bar">
-        <Icon name="repeat" size={16} />
-        <span className="grow">Airbnb / Booking: {syncing ? 'обновляю…' : ago(last)}</span>
-        <button type="button" className="btn small ghost" onClick={run} disabled={syncing}>Обновить</button>
-      </div>
-    </>
+      {props.length > 0 && (
+        <ul className="sync-props">
+          {props.map((p) => (
+            <li key={p.id}>
+              <span className="grow">{p.name}</span>
+              {['airbnb', 'booking'].map((s) => {
+                const f = feeds.find((x) => x.property_id === p.id && x.source === s)
+                const cls = !f ? 'off' : f.last_error ? 'err' : 'ok'
+                return <span key={s} className={`chan-pill ${cls}`}>{!f ? '—' : f.last_error ? '⚠' : '✓'} {channelName(s)}</span>
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
