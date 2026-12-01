@@ -12,6 +12,7 @@ import PropertiesPage from './pages/PropertiesPage'
 import MorePage from './pages/MorePage'
 import GuestsPage from './pages/GuestsPage'
 import DepositsPage from './pages/DepositsPage'
+import ReportPage from './pages/ReportPage'
 import Icon, { Logo } from './components/Icon'
 import { useUrgentCount } from './components/Reminders'
 import { fmtDate, today } from './lib/dates'
@@ -69,6 +70,7 @@ function Shell() {
             <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/booking/:id" element={<BookingPage />} />
             <Route path="/money" element={<DashboardPage />} />
+            <Route path="/report" element={<ReportPage />} />
             <Route path="/expenses" element={<ExpensesPage />} />
             <Route path="/properties" element={<PropertiesPage />} />
             <Route path="/more" element={<MorePage />} />

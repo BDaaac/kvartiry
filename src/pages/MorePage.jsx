@@ -47,6 +47,12 @@ export default function MorePage() {
         <span className="chev">›</span>
       </Link>
 
+      <Link to="/report" className="card menu-item">
+        <span className="icon-chip"><Icon name="receipt" /></span>
+        <span className="grow"><b>Финансовый отчёт</b><small>квартиры, месяцы, каждый день · рентабельность</small></span>
+        <span className="chev">›</span>
+      </Link>
+
       <Link to="/deposits" className="card menu-item">
         <span className="icon-chip"><Icon name="key" /></span>
         <span className="grow"><b>Депозиты</b><small>кто внёс, что держим, что пора вернуть</small></span>

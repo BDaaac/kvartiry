@@ -75,6 +75,12 @@ export default function DashboardPage() {
 
       <p className="period-title">{title}{pid ? ` · ${propertyById.get(pid)?.name}` : ''}</p>
 
+      <Link to="/report" className="card menu-item">
+        <span className="icon-chip"><Icon name="receipt" /></span>
+        <span className="grow"><b>Подробный отчёт</b><small>по квартирам, по месяцам и по каждому дню</small></span>
+        <span className="chev">›</span>
+      </Link>
+
       <section className="hero">
         <small>Прибыль</small>
         <b>{money(a.profit)}</b>

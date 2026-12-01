@@ -250,3 +250,62 @@ export function depositInfo(b, payments, asOf = today()) {
   else r.status = 'none'
   return r
 }
+
+/**
+ * Отчёт по дням за период [from, to): что поступило, что потрачено, начислено за проживание,
+ * кто жил. Нужен для подробного отчёта «каждый день месяца».
+ */
+export function dailyReport({ properties, bookings, payments, expenses }, from, to, propertyIds) {
+  const propSet = new Set(propertyIds)
+  const bookingById = new Map(bookings.map((b) => [b.id, b]))
+  const days = new Map()
+  for (let d = from; d < to; d = addDays(d, 1)) {
+    days.set(d, { date: d, income: 0, expenses: 0, accrued: 0, stays: [], payments: [], expenseItems: [] })
+  }
+  for (const b of bookings) {
+    if (!isActive(b) || !propSet.has(b.property_id)) continue
+    if (isHourly(b)) {
+      const day = days.get(b.check_in)
+      if (day) { day.accrued += +b.price_total || 0; day.stays.push({ booking: b, hourly: true }) }
+      continue
+    }
+    const end = b.check_out || to
+    const v = dailyValue(b)
+    for (let d = b.check_in > from ? b.check_in : from; d < end && d < to; d = addDays(d, 1)) {
+      const day = days.get(d)
+      day.accrued += v
+      day.stays.push({ booking: b, arrive: d === b.check_in, leaveNext: addDays(d, 1) === b.check_out })
+    }
+  }
+  for (const p of payments) {
+    const day = days.get(p.paid_at)
+    const b = bookingById.get(p.booking_id)
+    if (!day || !b || !propSet.has(b.property_id)) continue
+    const sign = p.kind === 'payment' || p.kind === 'deposit_keep' ? 1 : p.kind === 'refund' ? -1 : 0
+    day.income += sign * +p.amount
+    day.payments.push({ ...p, booking: b, counted: sign !== 0 })
+  }
+  for (const e of expenses) {
+    const day = days.get(e.spent_at)
+    if (!day || (e.property_id && !propSet.has(e.property_id))) continue
+    day.expenses += +e.amount
+    day.expenseItems.push(e)
+  }
+  let running = 0
+  return [...days.values()].map((d) => {
+    running += d.income - d.expenses
+    return { ...d, profit: d.income - d.expenses, running }
+  })
+}
+
+/** Таблица «квартира × месяц» за год: поступило, потрачено, прибыль, рентабельность, загрузка */
+export function propertyMonthMatrix(data, year, propertyIds) {
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-01`)
+  return months.map((m) => {
+    const a = analyze(data, m, nextMonthStart(m), propertyIds)
+    return { month: m, total: a, rows: a.rows }
+  })
+}
+
+/** Рентабельность: какая доля поступлений осталась прибылью */
+export const margin = (income, expenses) => (income > 0 ? (income - expenses) / income : expenses > 0 ? -1 : 0)

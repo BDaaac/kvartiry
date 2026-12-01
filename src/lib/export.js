@@ -1,8 +1,8 @@
 // Выгрузка в Excel (.xlsx)
 // xlsx грузится только при нажатии «Excel», чтобы приложение открывалось быстрее
 let XLSX
-import { analyze, monthlySeries, balance, nightsOf, endOf, hm } from './calc'
-import { addDays, fmtMonth, monthStart } from './dates'
+import { analyze, monthlySeries, balance, nightsOf, endOf, hm, dailyReport, propertyMonthMatrix, margin } from './calc'
+import { addDays, fmtMonth, monthStart, weekday, WEEKDAYS } from './dates'
 import { sourceLabel, statusLabel, methodLabel, kindLabel } from './format'
 
 function sheet(rows, widths) {
@@ -11,7 +11,7 @@ function sheet(rows, widths) {
   return ws
 }
 
-export async function exportExcel(data, from, to, propertyIds, title) {
+export async function exportExcel(data, from, to, propertyIds, title, opts = {}) {
   XLSX = await import('xlsx')
   const props = new Map(data.properties.map((p) => [p.id, p]))
   const ids = new Set(propertyIds)
@@ -37,9 +37,41 @@ export async function exportExcel(data, from, to, propertyIds, title) {
     'Расходы, ₸': r.expenses,
     'Прибыль, ₸': r.profit,
     Ночей: r.nights,
+    'Рентабельность, %': Math.round(margin(r.income, r.expenses) * 100),
     'Загрузка, %': Math.round(r.occupancy * 100),
     'Ср. цена за ночь, ₸': Math.round(r.adr),
-  })), [26, 14, 14, 14, 8, 12, 18]), 'По квартирам')
+  })), [26, 14, 14, 14, 8, 16, 12, 18]), 'По квартирам')
+
+  if (opts.daily) {
+    const pnames = (stays) => [...new Set(stays.map((s) => `${pname(s.booking.property_id)}: ${s.booking.guest_name || 'гость'}`))].join('; ')
+    XLSX.utils.book_append_sheet(wb, sheet(dailyReport(data, from, to, propertyIds).map((d) => ({
+      Дата: d.date,
+      День: WEEKDAYS[weekday(d.date)],
+      'Поступило, ₸': d.income,
+      'Потрачено, ₸': d.expenses,
+      'Итог дня, ₸': d.profit,
+      'С начала периода, ₸': d.running,
+      'Заработано за проживание, ₸': Math.round(d.accrued),
+      'Кто жил': pnames(d.stays),
+      Расходы: d.expenseItems.map((e) => `${e.category} ${+e.amount}`).join('; '),
+    })), [11, 5, 13, 13, 13, 16, 18, 40, 40]), 'По дням')
+  }
+
+  if (opts.year) {
+    const matrix = propertyMonthMatrix(data, opts.year, propertyIds)
+    const rows = []
+    for (const { month, rows: pr } of matrix) {
+      for (const r of pr) {
+        rows.push({
+          Месяц: fmtMonth(month), Квартира: r.property.name,
+          'Поступило, ₸': r.income, 'Потрачено, ₸': r.expenses, 'Прибыль, ₸': r.profit,
+          'Рентабельность, %': Math.round(margin(r.income, r.expenses) * 100),
+          Ночей: r.nights, 'Загрузка, %': Math.round(r.occupancy * 100),
+        })
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, sheet(rows, [16, 24, 14, 14, 14, 16, 8, 12]), `Квартиры по месяцам ${opts.year}`)
+  }
 
   const series = monthlySeries(data, addDays(to, -1), Math.max(1, monthsBetween(from, to)), propertyIds)
   XLSX.utils.book_append_sheet(wb, sheet(series.map((m) => ({
