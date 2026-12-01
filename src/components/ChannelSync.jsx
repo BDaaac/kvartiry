@@ -33,6 +33,9 @@ export default function ChannelSync({ property }) {
     const link = nf.url.trim()
     if (!/^https?:\/\/\S+$/.test(link)) return setErr('Вставьте ссылку целиком, она начинается с https://')
     if (nf.source === 'booking' && !/[?&]t=/.test(link)) return setErr('Ссылка Booking.com обрезана — в конце должен быть …?t=… Скопируйте её целиком')
+    const base = (u) => u.replace(/[?&]locale=[^&]*/, '').replace(/\/+$/, '')
+    if (data.ical_feeds.some((x) => base(x.url) === base(link))) return setErr('Эта ссылка уже добавлена — второй раз не нужно')
+    if (nf.source !== 'other' && feeds.some((x) => x.source === nf.source)) return setErr(`${channelName(nf.source)} у этой квартиры уже подключён. Если ссылка поменялась — сначала нажмите «Отключить» у старой`)
     try {
       await save('ical_feeds', { property_id: property.id, source: nf.source, url: link })
       setNf({ source: 'airbnb', url: '' })
