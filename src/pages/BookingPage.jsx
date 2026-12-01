@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useData } from '../store'
 import { addDays, addMonths, diffDays, fmtDate, today, nightsLabel, plural } from '../lib/dates'
-import { balance, findOverlap, monthlyPeriods, contractTotal, nightsOf, isActive, hm } from '../lib/calc'
+import { balance, findOverlap, monthlyPeriods, contractTotal, nightsOf, isActive, hm, whenLabel } from '../lib/calc'
 import { normPhone, buildGuests } from '../lib/guests'
 import { money, whatsappLink, SOURCES, METHODS, PAYMENT_KINDS, STATUSES, kindLabel, methodLabel } from '../lib/format'
 import { Field, MoneyInput, Segmented, Chips, PropertySelect } from '../components/ui'
@@ -26,6 +26,8 @@ function addHours(t, n) {
 }
 const hoursLabel = (n) => `${String(n).replace('.', ',')} ${Number.isInteger(n) ? plural(n, 'час', 'часа', 'часов') : 'часа'}`
 /** Дата конца почасовой брони: на следующий день, если перешли через полночь */
+// Посуточно: обычное время заезда и выезда (можно поменять в брони)
+const DAILY_IN = '14:00', DAILY_OUT = '12:00'
 const hourlyEnd = (f) => (toMin(f.end_time) <= toMin(f.start_time) ? addDays(f.check_in, 1) : f.check_in)
 
 // key по id: при переходе «новая → сохранённая» форма создаётся заново
@@ -45,7 +47,10 @@ function BookingPage() {
   const existing = isNew ? null : data.bookings.find((b) => b.id === id)
 
   const initial = useMemo(() => {
-    if (existing) return { ...existing, start_time: hm(existing.start_time), end_time: hm(existing.end_time) }
+    if (existing) {
+      const daily = existing.mode === 'daily'
+      return { ...existing, start_time: hm(existing.start_time) || (daily ? DAILY_IN : ''), end_time: hm(existing.end_time) || (daily ? DAILY_OUT : '') }
+    }
     const ci = params.get('date') || today()
     // «Повторить бронь»: копируем гостя, квартиру и цену с прошлой брони, даты — новые
     const prev = params.get('from') && data.bookings.find((b) => b.id === params.get('from'))
@@ -55,7 +60,7 @@ function BookingPage() {
       return {
         property_id: pid, mode: prev.mode, check_in: ci,
         check_out: prev.mode === 'daily' ? addDays(ci, n || 1) : prev.mode === 'hourly' ? ci : addMonths(ci, 1),
-        start_time: hm(prev.start_time), end_time: hm(prev.end_time),
+        start_time: hm(prev.start_time) || (prev.mode === 'daily' ? DAILY_IN : ''), end_time: hm(prev.end_time) || (prev.mode === 'daily' ? DAILY_OUT : ''),
         guest_name: prev.guest_name || '', guest_phone: prev.guest_phone || '', guests_count: prev.guests_count ?? '',
         price_total: prev.price_total ?? '', monthly_rate: prev.monthly_rate ?? '', deposit: prev.deposit || 0,
         source: 'repeat', status: 'confirmed', notes: '',
@@ -64,7 +69,7 @@ function BookingPage() {
     const pid = params.get('property') || activeProperties[0]?.id
     const p = propertyById.get(pid)
     return {
-      property_id: pid, mode: 'daily', check_in: ci, check_out: addDays(ci, 1),
+      property_id: pid, mode: 'daily', check_in: ci, check_out: addDays(ci, 1), start_time: DAILY_IN, end_time: DAILY_OUT,
       guest_name: '', guest_phone: '', guests_count: '', price_total: p?.rate_daily || '',
       monthly_rate: p?.rate_monthly || '', deposit: 0, source: 'krisha', status: 'confirmed', notes: '',
     }
@@ -140,9 +145,15 @@ function BookingPage() {
     if (mode === f.mode) return
     if (mode === 'monthly') set({ mode, check_out: addMonths(f.check_in, 1), monthly_rate: f.monthly_rate || property?.rate_monthly || '' })
     else if (mode === 'hourly') {
-      const st = f.start_time || '12:00', en = f.end_time || '15:00'
+      const st = '12:00', en = '15:00'
       set({ mode, start_time: st, end_time: en, price_total: property?.rate_hourly ? property.rate_hourly * hoursBetween(st, en) : '' })
-    } else set({ mode, check_out: f.check_out || addDays(f.check_in, 1), price_total: f.price_total || property?.rate_daily || '' })
+    } else {
+      set({
+        mode, start_time: DAILY_IN, end_time: DAILY_OUT,
+        check_out: f.check_out > f.check_in ? f.check_out : addDays(f.check_in, 1),
+        price_total: property?.rate_daily || f.price_total || '',
+      })
+    }
   }
   const setProperty = (pid) => {
     const p = propertyById.get(pid)
@@ -162,12 +173,14 @@ function BookingPage() {
     if (f.mode === 'monthly' && f.check_out && f.check_out <= f.check_in) return setErr('Дата выезда должна быть позже заезда')
     if (f.mode === 'hourly' && !(f.start_time && f.end_time)) return setErr('Укажите время: с какого и до какого часа')
     const hourly = f.mode === 'hourly'
-    const draft = { ...f, check_out: hourly ? hourlyEnd(f) : f.check_out, start_time: hourly ? f.start_time : null, end_time: hourly ? f.end_time : null }
+    const timed = f.mode !== 'monthly'
+    const draft = {
+      ...f, check_out: hourly ? hourlyEnd(f) : f.check_out,
+      start_time: timed ? f.start_time || DAILY_IN : null, end_time: timed ? f.end_time || DAILY_OUT : null,
+    }
     const clash = f.status !== 'cancelled' && findOverlap(data.bookings, draft)
     if (clash) {
-      const when = clash.mode === 'hourly'
-        ? `${fmtDate(clash.check_in)}, ${hm(clash.start_time)}–${hm(clash.end_time)}`
-        : `${fmtDate(clash.check_in)} — ${clash.check_out ? fmtDate(clash.check_out) : 'бессрочно'}`
+      const when = whenLabel(clash, true)
       return setErr(`Время пересекается с бронью: ${clash.guest_name || 'гость'}, ${when}`)
     }
 
@@ -175,7 +188,7 @@ function BookingPage() {
       id: f.id, property_id: f.property_id, mode: f.mode, check_in: f.check_in,
       check_out: draft.check_out || null,
       // поля времени есть в базе после миграции 005 — для обычных броней без неё их не шлём
-      ...(hourly || existing?.start_time != null ? { start_time: draft.start_time, end_time: draft.end_time } : {}),
+      start_time: draft.start_time, end_time: draft.end_time,
       guest_name: f.guest_name?.trim() || null, guest_phone: f.guest_phone?.trim() || null,
       guests_count: f.guests_count === '' ? null : +f.guests_count,
       price_total: f.mode !== 'monthly' ? +f.price_total || 0 : null,
@@ -245,6 +258,12 @@ function BookingPage() {
             <Field label={f.mode === 'monthly' ? 'Выезд (можно пусто)' : 'Выезд'}>
               <input type="date" value={f.check_out || ''} min={addDays(f.check_in, 1)} onChange={(e) => setCheckOut(e.target.value)} required={f.mode === 'daily'} />
             </Field>
+            {f.mode === 'daily' && (
+              <>
+                <Field label="Заезд в"><input type="time" step="900" value={f.start_time || DAILY_IN} onChange={(e) => e.target.value && set({ start_time: e.target.value })} /></Field>
+                <Field label="Выезд до"><input type="time" step="900" value={f.end_time || DAILY_OUT} onChange={(e) => e.target.value && set({ end_time: e.target.value })} /></Field>
+              </>
+            )}
           </div>
         )}
 
@@ -438,7 +457,7 @@ function Payments({ booking, property, onPaid }) {
 
   const when = booking.mode === 'hourly'
     ? `${fmtDate(booking.check_in)} с ${hm(booking.start_time)} до ${hm(booking.end_time)}`
-    : `Заезд ${fmtDate(booking.check_in)} с 14:00${booking.check_out ? `, выезд ${fmtDate(booking.check_out)} до 12:00` : ''}`
+    : `Заезд ${fmtDate(booking.check_in)} с ${hm(booking.start_time) || '14:00'}${booking.check_out ? `, выезд ${fmtDate(booking.check_out)} до ${hm(booking.end_time) || '12:00'}` : ''}`
   const msg = `Здравствуйте${booking.guest_name ? ', ' + booking.guest_name : ''}! Ваша бронь: ${property?.name || ''}${property?.address ? ', ' + property.address : ''}. ${when}.${bal.left > 0 ? ` К оплате: ${money(bal.left)}.` : ''}`
   const wa = whatsappLink(booking.guest_phone, msg)
 

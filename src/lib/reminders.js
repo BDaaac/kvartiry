@@ -37,7 +37,7 @@ export function getReminders({ bookings, payments }, propertyById, t) {
       const left = balance(b, payments, t).left
       out.push({
         id: b.id + '-in', booking: b, date: b.check_in, level: toIn === 0 ? 'urgent' : 'soon', icon: 'key',
-        title: isHourly(b) ? `${when(b.check_in, t)} почасово ${hm(b.start_time)}–${hm(b.end_time)}` : `${when(b.check_in, t)} заезд`,
+        title: isHourly(b) ? `${when(b.check_in, t)} почасово ${hm(b.start_time)}–${hm(b.end_time)}` : `${when(b.check_in, t)} заезд${hm(b.start_time) ? ` в ${hm(b.start_time)}` : ''}`,
         text: name(b) + (left > 0 ? ` · доплата ${money(left)}` : ''),
       })
       if (b.status === 'pending') {
@@ -49,7 +49,7 @@ export function getReminders({ bookings, payments }, propertyById, t) {
     if (b.check_out && !isHourly(b)) {
       const toOut = diffDays(t, b.check_out)
       if (toOut >= 0 && toOut <= 1) {
-        out.push({ id: b.id + '-out', booking: b, date: b.check_out, level: toOut === 0 ? 'urgent' : 'soon', icon: 'home', title: `${when(b.check_out, t)} выезд и уборка`, text: name(b) })
+        out.push({ id: b.id + '-out', booking: b, date: b.check_out, level: toOut === 0 ? 'urgent' : 'soon', icon: 'home', title: `${when(b.check_out, t)} выезд${hm(b.end_time) ? ` до ${hm(b.end_time)}` : ""} и уборка`, text: name(b) })
       }
     }
 

@@ -24,10 +24,15 @@ export function spanOf(b) {
   ]
 }
 
-/** Когда: «10 нояб., 14:00–17:00» для почасовой или «10 нояб. — 12 нояб.» */
-export function whenLabel(b) {
+/**
+ * Когда: «10 нояб., 14:00–17:00» для почасовой, «10 нояб. — 12 нояб.» для посуточной.
+ * Время заезда/выезда посуточной показываем, если оно не обычное (14:00 / 12:00) или просят withTime.
+ */
+export function whenLabel(b, withTime = false) {
   if (isHourly(b)) return `${fmtDate(b.check_in)}, ${hm(b.start_time)}–${hm(b.end_time)}`
-  return `${fmtDate(b.check_in)} — ${b.check_out ? fmtDate(b.check_out) : 'бессрочно'}`
+  const st = hm(b.start_time) || '14:00', en = hm(b.end_time) || '12:00'
+  const show = b.mode === 'daily' && (withTime || st !== '14:00' || en !== '12:00')
+  return `${fmtDate(b.check_in)}${show ? ` ${st}` : ''} — ${b.check_out ? fmtDate(b.check_out) + (show ? ` ${en}` : '') : 'бессрочно'}`
 }
 
 /** Сколько часов в почасовой брони */
