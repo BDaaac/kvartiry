@@ -9,6 +9,8 @@ import { Field, MoneyInput, Segmented, Chips, PropertySelect } from '../componen
 import { fillMessage } from '../lib/welcome'
 import Icon from '../components/Icon'
 import DepositBox from '../components/DepositBox'
+import { insertRow } from '../lib/db'
+import { wantedAuto, isAuto, AUTO_NOTE } from '../lib/autopay'
 
 const MODES = [{ id: 'daily', label: 'Посуточно' }, { id: 'hourly', label: 'Почасово' }, { id: 'monthly', label: 'Помесячно' }]
 
@@ -41,7 +43,7 @@ export default function BookingRoute() {
 function BookingPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const { data, activeProperties, propertyById, save, remove, notify } = useData()
+  const { data, activeProperties, propertyById, save, remove, notify, reload } = useData()
   const navigate = useNavigate()
   const isNew = id === 'new'
   const existing = isNew ? null : data.bookings.find((b) => b.id === id)
@@ -198,9 +200,17 @@ function BookingPage() {
     }
     setBusy(true)
     try {
-      const saved = await save('bookings', row)
-      if (isNew && +prepay.amount > 0) {
-        await save('payments', { booking_id: saved.id, amount: +prepay.amount, paid_at: today(), method: prepay.method, kind: 'payment', note: 'Предоплата' })
+      let saved
+      if (isNew) {
+        // новая бронь: сразу засчитываем оплату за проживание выбранным способом
+        const { id: _drop, ...newRow } = row
+        saved = await insertRow('bookings', newRow)
+        for (const w of wantedAuto(saved, [])) {
+          await insertRow('payments', { booking_id: saved.id, kind: 'payment', method: prepay.method, note: AUTO_NOTE, ...w })
+        }
+        await reload()
+      } else {
+        saved = await save('bookings', row)
       }
       notify(isNew ? 'Бронь создана' : 'Сохранено')
       if (isNew) navigate(`/booking/${saved.id}${row.guest_phone ? '?welcome=1' : ''}`, { replace: true })
@@ -337,13 +347,14 @@ function BookingPage() {
         <Field label="Статус"><Chips value={f.status} onChange={(v) => set({ status: v })} options={STATUSES} /></Field>
 
         {isNew && (
-          <div className="grid2">
-            <Field label="Предоплата (если уже есть)"><MoneyInput value={prepay.amount} onChange={(v) => setPrepay({ ...prepay, amount: v })} /></Field>
-            <Field label="Способ">
-              <select value={prepay.method} onChange={(e) => setPrepay({ ...prepay, method: e.target.value })}>
-                {METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-              </select>
-            </Field>
+          <div className="autopay-note">
+            <span className="grow">
+              <b>Оплата засчитается сама</b>
+              <small>{f.status === 'pending' ? 'Засчитается, когда поставите «Подтверждена»' : f.mode === 'monthly' ? 'Ставка — в день начала каждого месяца' : `${money(+f.price_total || 0)} — в доход в день заезда`}</small>
+            </span>
+            <select value={prepay.method} onChange={(e) => setPrepay({ ...prepay, method: e.target.value })} aria-label="Способ оплаты">
+              {METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
           </div>
         )}
 
@@ -511,8 +522,15 @@ function Payments({ booking, property, onPaid }) {
                 <b className={x.kind === 'refund' || x.kind === 'deposit_return' ? 'neg' : ''}>{x.kind === 'refund' || x.kind === 'deposit_return' ? '−' : ''}{money(x.amount)}</b>
                 <small>{fmtDate(x.paid_at)} · {kindLabel(x.kind)} · {methodLabel(x.method)}{x.note ? ` · ${x.note}` : ''}</small>
               </span>
-              <button className="icon-btn" aria-label="Удалить платёж"
-                onClick={async () => { if (confirm('Удалить этот платёж?')) { await remove('payments', x.id); notify('Платёж удалён') } }}>🗑</button>
+              {isAuto(x) ? (
+                <select className="method-mini" value={x.method} aria-label="Способ оплаты"
+                  onChange={async (e) => { await save('payments', { id: x.id, method: e.target.value }); notify('Сохранено') }}>
+                  {METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              ) : (
+                <button className="icon-btn" aria-label="Удалить платёж"
+                  onClick={async () => { if (confirm('Удалить этот платёж?')) { await remove('payments', x.id); notify('Платёж удалён') } }}>🗑</button>
+              )}
             </li>
           ))}
         </ul>

@@ -439,3 +439,10 @@ button.day-row:disabled { cursor: default; }
 @media (max-width: 420px) {
   .day-row { grid-template-columns: 40px 0.7fr 1fr 1fr 1fr; font-size: 12.5px; gap: 4px; }
 }
+
+/* Автоматическая оплата за проживание */
+.autopay-note { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--line-2); }
+.autopay-note b { display: block; }
+.autopay-note small { color: var(--muted); }
+.autopay-note select { width: auto; flex: 0 0 auto; }
+.method-mini { width: auto; padding: 6px 8px; font-size: 13px; }

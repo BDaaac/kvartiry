@@ -1,5 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { loadAll, insertRow, updateRow, deleteRow, syncCalendars } from './lib/db'
+import { autoPayPlan } from './lib/autopay'
+
+// Оплата за проживание засчитывается сама: досоздаём / правим / убираем автоматические платежи
+async function applyAutoPay(d) {
+  const { inserts, updates, deletes } = autoPayPlan(d)
+  if (!inserts.length && !updates.length && !deletes.length) return false
+  for (const r of inserts) await insertRow('payments', r)
+  for (const u of updates) await updateRow('payments', u.id, { amount: u.amount })
+  for (const id of deletes) await deleteRow('payments', id)
+  return true
+}
 
 const Ctx = createContext(null)
 const EMPTY = { properties: [], bookings: [], payments: [], expenses: [], ical_feeds: [] }
@@ -15,7 +26,11 @@ export function DataProvider({ children }) {
 
   const reload = useCallback(async () => {
     try {
-      setData(await loadAll())
+      let d = await loadAll()
+      try {
+        if (await applyAutoPay(d)) d = await loadAll()
+      } catch (e) { console.warn('autopay', e) }
+      setData(d)
       setError(null)
     } catch (e) {
       setError(e.message)
